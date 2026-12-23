@@ -43,12 +43,11 @@ registerHandler("wiki_follow", async function () {
 });
 
 registerHandler("wiki_back", function () {
-  const path = editor.getBufferPath(editor.getActiveBufferId());
-  const from = path.endsWith(PAGE_EXT) ? followedLinks.pop() : undefined;
+  const from = followedLinks.pop();
   if (from) {
     editor.openFile(from.path, from.line, from.column);
   } else {
-    editor.executeAction("navigate_back");
+    editor.setStatus("Wiki: no link to go back to");
   }
 });
 
@@ -61,7 +60,7 @@ editor.registerCommand(
 
 editor.registerCommand(
   "Wiki: Back",
-  "Return to the last link followed; with none left, or outside .txt files, Navigate Back",
+  "Return to the last link followed",
   "wiki_back",
   null,
 );

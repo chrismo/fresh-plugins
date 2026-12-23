@@ -24,9 +24,9 @@ Outside `.txt` files the command runs fresh's own **Go to Definition**
 (`lsp_goto_definition`), so one key can do both jobs.
 
 **Wiki: Back** returns to the last link you followed, in one step however much
-you've moved around since. Each further press goes back one more link. With
-none left, or outside `.txt` files, it runs fresh's `navigate_back`, which
-steps through cursor positions instead. The trail is lost when fresh quits.
+you've moved around since. Each further press goes back one more link, and with
+none left it stays put. The trail is lost when fresh quits. For stepping back
+through cursor positions instead, fresh has `navigate_back`.
 
 A name is any run of letters, digits and underscores, and it's a link if the
 page exists. That is looser than clwiki, which only links names matching its
