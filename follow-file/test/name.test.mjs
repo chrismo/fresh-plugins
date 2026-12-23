@@ -1,14 +1,15 @@
-//     node --test wiki-follow/test/word.test.mjs
+//     node --test follow-file/test/name.test.mjs
 //
 // Node 24 strips the TypeScript types on import.
 
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { lineColumn, wordAt } from "../lib/word.ts";
+import { lineColumn, namesAt } from "../lib/name.ts";
 
 const bytes = (s) => Buffer.byteLength(s, "utf8");
-const at = (text, offset) => wordAt(text, offset, bytes);
+const all = (text, offset) => namesAt(text, offset, bytes);
+const at = (text, offset) => all(text, offset)[0] ?? null;
 
 const line = "See also FuzzyAndFixed, NapkinLookAndFeel";
 
@@ -53,4 +54,19 @@ test("lineColumn is 1-based, with the column in bytes", () => {
   assert.deepEqual(lc("abc\ndef", 4), { line: 2, column: 1 });
   assert.deepEqual(lc("a—b\nc—🎸 Foo", 15), { line: 2, column: 10 });
   assert.deepEqual(lc("abc\n", 4), { line: 2, column: 1 });
+});
+
+test("a hyphenated name comes before the single word under the cursor", () => {
+  assert.deepEqual(all("see ghostty-back-to-jetbrains-2026.md", 13), ["ghostty-back-to-jetbrains-2026", "back"]);
+  assert.deepEqual(all("an AgileBiz-related page", 5), ["AgileBiz-related", "AgileBiz"]);
+});
+
+test("a plain name is offered once", () => {
+  assert.deepEqual(all("[micro](micro.md)", 3), ["micro"]);
+});
+
+test("dashes used as punctuation are not part of a name", () => {
+  assert.deepEqual(all("AgileBiz -- and more", 8), ["AgileBiz"]);
+  assert.deepEqual(all("AgileBiz -- and more", 10), []);
+  assert.deepEqual(all("- micro", 2), ["micro"]);
 });
