@@ -7,9 +7,10 @@ install time by a URL fragment.
 
 ## Plugins
 
-| Name                | Does                                          |
-|---------------------|-----------------------------------------------|
-| [rewrap](rewrap/)   | Hard-wrap the paragraph under the cursor      |
+| Name                        | Does                                      |
+|-----------------------------|-------------------------------------------|
+| [follow-file](follow-file/) | Open the text file named under the cursor |
+| [rewrap](rewrap/)           | Hard-wrap the paragraph under the cursor  |
 
 ## Installing
 
