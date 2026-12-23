@@ -94,7 +94,7 @@ There's no harness for driving fresh headlessly. What works:
   `git-changes.ts` holds everything that can only be checked by hand:
 
   ```sh
-  node --test git-changes/test/status.test.mjs
+  node --test git-changes/test/*.test.mjs
   ```
 
   Node 24 strips the TypeScript types on import, so the tests can import the

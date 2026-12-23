@@ -1,6 +1,6 @@
 # git-changes
 
-A docked pane listing the files git reports as changed, grouped the way a
+A pane docked on the right listing the files git reports as changed, grouped the way a
 commit is actually assembled.
 
 ```
@@ -70,7 +70,7 @@ already be in your fingers. Any free chord works.
 |----------------|---------------------------------------------|
 | `↑` `↓` `j` `k`| Move the selection                          |
 | `←` `→`        | Collapse / expand a section                 |
-| `Enter`        | Open the file in the split you came from    |
+| `Enter`, double-click | Open the file in the split you came from |
 | `r`            | Refresh                                     |
 | `q` `Esc`      | Close the dock                              |
 
@@ -121,14 +121,15 @@ Renames show as `after.txt ← before.txt`.
 ```
 git-changes.ts     everything that touches editor.*
 lib/status.ts      porcelain parsing + grouping, pure
-test/status.test.mjs
+lib/entry.ts       styled row entries, pure
+test/*.test.mjs
 ```
 
 The split is what makes any of it testable — there's no harness for driving
 fresh headlessly, so the pure half runs under node:
 
 ```sh
-node --test git-changes/test/status.test.mjs
+node --test git-changes/test/*.test.mjs
 ```
 
 `lib/status.ts` parses `git status --porcelain -z`. The `-z` matters twice:
@@ -140,18 +141,16 @@ pinning it.
 
 ## Tested
 
-`lib/status.ts` has 14 passing node tests covering the `-z` rename/copy
-two-field form, paths with spaces, ignored entries, the `MM` double-listing,
-unmerged-vs-staged, section ordering, and sorting.
+`lib/` has 16 passing node tests: the `-z` rename/copy two-field form, paths
+with spaces, ignored entries, the `MM` double-listing, unmerged-vs-staged,
+section ordering, sorting, and that styled entries always carry `text`.
 
-The dock itself — the split, the tree widget, the key routing — has **not**
-been exercised in a running editor yet. `fresh --cmd script check` passes, but
-that only proves the file parses: it reports `ok` for a file importing a module
-that doesn't exist, so it says nothing about whether the package bundles or
-behaves.
+The dock was exercised by hand in fresh 0.5.13: grouping, navigation,
+collapse/expand, opening by Enter and double-click, deleted files, refresh on
+save and on focus, resizing, closing by `q`, `Esc` and the tab's ×, a clean
+tree, a non-repo folder, and a cwd below the repo root. Older versions are
+untested.
 
-What the runtime behaviour rests on instead is fresh's own source: the dock is
-the `role: "utility_dock"` + `mountWidgetPanel` pattern that bundled
-`code-tour` and `search_replace` use, and the `import type` / `export type`
-split across a package-local `lib/` is what bundled `panel-manager.ts` and
-`types.ts` already ship. Reasoned from the code, not observed.
+`fresh --cmd script check` only proves the file parses. A malformed widget spec
+passes it and then draws a blank dock; the reason (`mountWidgetPanel: invalid
+spec`) appears only in fresh's log.

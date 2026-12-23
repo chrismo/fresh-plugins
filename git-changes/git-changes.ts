@@ -1,16 +1,7 @@
-// git-changes — a docked pane listing the files git considers changed.
-//
-// fresh's bundled `git_explorer` badges the file tree in place, which answers
-// "what happened to this file" but not "what have I touched", the question a
-// commit actually starts from. This is the second one: a JetBrains-style
-// Changes dock, grouped into conflicts / staged / unstaged / untracked, with
-// Enter jumping to the file.
-//
-// Registers: "Git Changes: Toggle Dock", "Git Changes: Refresh"
-//
-// Parsing and grouping live in `lib/status.ts` so they can be tested under
-// node; everything here is the part that can only be exercised inside fresh.
+// git-changes — a docked pane listing the files git reports as changed.
 
+import { styledEntry } from "./lib/entry.ts";
+import type { Segment } from "./lib/entry.ts";
 import { badgeFor, groupChanges, parsePorcelain, SECTION } from "./lib/status.ts";
 import type { Change, Section, SectionId } from "./lib/status.ts";
 
@@ -20,12 +11,8 @@ const MODE = "git-changes-dock";
 const TAB_NAME = "*Git Changes*";
 const TREE_KEY = "changes";
 
-// Panel ids are plugin-local — the host keys panels by (plugin, id) — so one
-// dock needs exactly one constant.
 const PANEL_ID = 1;
 
-// Theme keys, reused from the file explorer's git status palette so the dock
-// and the bundled explorer badges agree on what "modified" looks like.
 const COLOR = {
   added: "ui.file_status_added_fg",
   modified: "ui.file_status_modified_fg",
@@ -44,12 +31,6 @@ editor.defineConfigNumber("dockRatio", {
     "Percentage of the window the editor keeps when the Git Changes dock opens (the dock takes the rest)",
 });
 
-// ============================================================================
-// State
-// ============================================================================
-
-/** One rendered tree row, keyed so events resolve without depending on the
- * host's visible-index arithmetic. */
 type Row =
   | { kind: "section"; key: string; id: SectionId }
   | { kind: "file"; key: string; id: SectionId; change: Change };
@@ -57,7 +38,6 @@ type Row =
 type Dock = {
   bufferId: number;
   splitId: number;
-  /** Where focus was when the dock opened — files open back into this. */
   sourceSplitId: number;
   mounted: boolean;
   repoRoot: string;
@@ -66,8 +46,6 @@ type Dock = {
   rowsByKey: Map<string, Row>;
   dockHeight: number;
   dockWidth: number;
-  /** Set when the last refresh failed, so the panel can say why instead of
-   * rendering a misleading empty list. */
   error: string | null;
 };
 
@@ -75,10 +53,6 @@ let dock: Dock | null = null;
 
 let refreshInFlight = false;
 let refreshPending = false;
-
-// ============================================================================
-// Rendering
-// ============================================================================
 
 function colorFor(row: Row): string {
   if (row.kind === "section") return COLOR.dim;
@@ -97,8 +71,6 @@ function colorFor(row: Row): string {
   return COLOR.modified;
 }
 
-/** Split a repo-relative path into the name and the directory shown after it,
- * the way a Changes list reads: `main.rs  src/app`. */
 function splitPath(path: string): { name: string; dir: string } {
   const cut = path.lastIndexOf("/");
   if (cut === -1) return { name: path, dir: "" };
@@ -110,10 +82,9 @@ function buildRows(sections: Section[]): Row[] {
   for (const section of sections) {
     rows.push({ kind: "section", key: "sec:" + section.id, id: section.id });
     for (const change of section.changes) {
-      // A path can appear under two sections (a staged edit with further
-      // unstaged edits), so the section is part of the key, not just the path.
       rows.push({
         kind: "file",
+        // A path can be in two sections (`MM`), so the key includes the section.
         key: "file:" + section.id + ":" + change.path,
         id: section.id,
         change,
@@ -128,12 +99,10 @@ function nodeFor(row: Row, sections: Section[]): unknown {
     const section = sections.find((s) => s.id === row.id);
     const count = section ? section.changes.length : 0;
     return {
-      text: {
-        segments: [
-          { text: (section ? section.title : row.id) + " " },
-          { text: "(" + count + ")", style: { fg: COLOR.dim } },
-        ],
-      },
+      text: styledEntry([
+        { text: (section ? section.title : row.id) + " " },
+        { text: "(" + count + ")", style: { fg: COLOR.dim } },
+      ]),
       depth: 0,
       hasChildren: count > 0,
     };
@@ -143,11 +112,10 @@ function nodeFor(row: Row, sections: Section[]): unknown {
   const badge = badgeFor(row.change, row.id);
   const color = colorFor(row);
 
-  const segments: Array<Record<string, unknown>> = [
+  const segments: Segment[] = [
     { text: badge + " ", style: { fg: color } },
     { text: name, style: { fg: color } },
   ];
-  // A rename is only legible if you can see what it was called before.
   if (row.change.origPath) {
     segments.push({ text: "  ← " + row.change.origPath, style: { fg: COLOR.dim } });
   } else if (dir) {
@@ -155,17 +123,12 @@ function nodeFor(row: Row, sections: Section[]): unknown {
   }
 
   return {
-    // truncateToChars is render-only, so the full path stays in the model even
-    // when the dock is narrow.
-    text: { segments, truncateToChars: Math.max(8, dock ? dock.dockWidth - 2 : 40) },
+    text: styledEntry(segments, Math.max(8, dock ? dock.dockWidth - 2 : 40)),
     depth: 1,
     hasChildren: false,
   };
 }
 
-/** Rows the tree gets to draw into: the pane, minus the header line and the
- * hint bar. `listSplits()` reports a dock pane's height without accounting for
- * the tab bar, so this stays conservative rather than overrunning. */
 function treeRows(d: Dock): number {
   return Math.max(3, d.dockHeight - 4);
 }
@@ -181,15 +144,13 @@ function buildSpec(d: Dock): unknown {
     kind: "raw",
     key: "header",
     entries: [
-      {
-        segments: [
-          { text: "Changes" },
-          {
-            text: d.error ? "  " + d.error : "  " + totalChanges(d.sections) + " file(s)",
-            style: { fg: COLOR.dim },
-          },
-        ],
-      },
+      styledEntry([
+        { text: "Changes" },
+        {
+          text: d.error ? "  " + d.error : "  " + totalChanges(d.sections) + " file(s)",
+          style: { fg: COLOR.dim },
+        },
+      ]),
     ],
   };
 
@@ -201,8 +162,6 @@ function buildSpec(d: Dock): unknown {
       itemKeys: d.rows.map((r) => r.key),
       selectedIndex: 0,
       visibleRows: treeRows(d),
-      // Everything starts open: a dock that opens collapsed makes you press
-      // Right three times to learn whether you have any changes at all.
       expandedKeys: d.rows.filter((r) => r.kind === "section").map((r) => r.key),
       checkable: false,
       itemHeight: 1,
@@ -231,12 +190,9 @@ function buildSpec(d: Dock): unknown {
   };
 }
 
-/** Pull the dock's live geometry off the split list. Returns true when it
- * changed, so a caller can skip a re-render that would draw the same thing. */
 function syncDockSize(d: Dock): boolean {
   const snap = editor.listSplits().find((s) => s.splitId === d.splitId);
   if (!snap) return false;
-  // Width from the text viewport (gutter excluded), height from the pane rect.
   const width = snap.viewport.width > 0 ? snap.viewport.width : snap.width;
   const height = snap.height > 0 ? snap.height : d.dockHeight;
   if (width === d.dockWidth && height === d.dockHeight) return false;
@@ -256,10 +212,6 @@ function render(d: Dock): void {
   }
 }
 
-// ============================================================================
-// Git
-// ============================================================================
-
 async function loadChanges(d: Dock): Promise<void> {
   const cwd = editor.getCwd();
   const root = await editor.spawnProcess("git", ["rev-parse", "--show-toplevel"], cwd);
@@ -273,8 +225,6 @@ async function loadChanges(d: Dock): Promise<void> {
   }
 
   d.repoRoot = root.stdout.trim();
-  // `-z` for NUL separation, which is also what stops git C-quoting paths that
-  // contain spaces or non-ASCII. `lib/status.ts` depends on both.
   const status = await editor.spawnProcess("git", ["status", "--porcelain", "-z"], d.repoRoot);
   if (status.exit_code !== 0) {
     d.sections = [];
@@ -300,7 +250,7 @@ async function refresh(): Promise<void> {
   refreshInFlight = true;
   try {
     await loadChanges(d);
-    // The dock can be closed while the git subprocess is in flight.
+    // The dock can be closed while git is running.
     if (dock === d) render(d);
   } finally {
     refreshInFlight = false;
@@ -311,10 +261,6 @@ async function refresh(): Promise<void> {
   }
 }
 
-// ============================================================================
-// Open / close
-// ============================================================================
-
 async function openDock(): Promise<void> {
   if (dock) {
     editor.focusSplit(dock.splitId);
@@ -324,8 +270,6 @@ async function openDock(): Promise<void> {
   const sourceSplitId = editor.getActiveSplitId();
 
   const cfg = (editor.getPluginConfig() ?? {}) as { dockRatio?: number };
-  // `ratio` is the *first* child's share — the editor content. The dock takes
-  // what's left, so 0.72 gives it ~28%.
   const ratio = Math.min(0.9, Math.max(0.3, (cfg.dockRatio ?? 72) / 100));
 
   const result = await editor.createVirtualBufferInSplit({
@@ -334,12 +278,12 @@ async function openDock(): Promise<void> {
     readOnly: true,
     entries: [],
     ratio,
-    role: "utility_dock",
+    // Names the divider, not the arrangement: this puts the dock on the right.
+    direction: "vertical",
     showLineNumbers: false,
     showCursors: false,
     editingDisabled: true,
-    // The tree owns its scroll window; a buffer scrollbar on top of it would
-    // let a drag push the header and hint bar off-screen.
+    // The tree scrolls itself; a buffer scrollbar would drag the header away.
     scrollable: false,
   });
 
@@ -364,8 +308,7 @@ async function openDock(): Promise<void> {
 function closeDock(): void {
   const d = dock;
   if (!d) return;
-  // Drop the reference first: closing the split fires `buffer_closed`, which
-  // would otherwise re-enter this and close the split a second time.
+  // Cleared first: closing the split fires `buffer_closed`.
   dock = null;
   if (d.mounted) editor.unmountWidgetPanel(PANEL_ID);
   editor.closeSplit(d.splitId);
@@ -376,8 +319,7 @@ function openRow(row: Row): void {
   const d = dock;
   if (!d || row.kind !== "file") return;
 
-  // A deleted path has nothing to open; `openFile` would create an empty
-  // buffer for it, which looks like the file came back.
+  // `openFile` on a deleted path would create an empty buffer.
   const badge = badgeFor(row.change, row.id);
   if (badge === "D") {
     editor.setStatus("git-changes: " + row.change.path + " is deleted");
@@ -389,10 +331,6 @@ function openRow(row: Row): void {
   editor.openFile(path, null, null);
 }
 
-// ============================================================================
-// Events
-// ============================================================================
-
 editor.on("widget_event", (args) => {
   const d = dock;
   if (!d || args.panel_id !== PANEL_ID) return;
@@ -401,10 +339,9 @@ editor.on("widget_event", (args) => {
 
   const payload = args.payload as { key?: string; index?: number } | undefined;
 
-  // Resolve by key, not index. The host renders only un-collapsed nodes, so a
-  // payload index counts visible rows while `d.rows` counts all of them — the
-  // two agree until the first section is collapsed, and then silently don't.
   let row: Row | undefined;
+  // The payload index counts only visible rows, so it is wrong once a section
+  // is collapsed.
   if (typeof payload?.key === "string") {
     row = d.rowsByKey.get(payload.key);
   } else if (typeof payload?.index === "number") {
@@ -412,15 +349,12 @@ editor.on("widget_event", (args) => {
   }
   if (!row) return;
 
-  // Only Enter/click-activate opens; plain selection movement must not drag
-  // the editor through every file you arrow past.
   if (args.event_type === "activate") openRow(row);
 });
 
 editor.on("buffer_closed", (data) => {
   const d = dock;
   if (!d || data.buffer_id !== d.bufferId) return;
-  // Closed from the tab bar rather than through `closeDock`.
   dock = null;
   if (d.mounted) editor.unmountWidgetPanel(PANEL_ID);
 });
@@ -437,17 +371,12 @@ function refreshIfOpen(): void {
 }
 
 editor.on("after_file_save", refreshIfOpen);
-// A reverted buffer means the file changed on disk without a save — a
-// `git checkout` in another terminal, say — so the list is stale.
 editor.on("after_file_revert", refreshIfOpen);
 editor.on("after_file_explorer_change", refreshIfOpen);
-// Coming back from a terminal where the user just staged something.
 editor.on("focus_gained", refreshIfOpen);
 
-// ============================================================================
-// Handlers
-// ============================================================================
-
+// An unhandled rejection kills the whole plugin runtime, so async handlers
+// catch everything.
 registerHandler("git_changes_toggle", async function () {
   try {
     if (dock) {
@@ -456,8 +385,6 @@ registerHandler("git_changes_toggle", async function () {
       await openDock();
     }
   } catch (e) {
-    // An unhandled rejection takes down the whole plugin runtime, not just
-    // this command, so every async path has to land here.
     editor.setStatus("git-changes: " + String(e));
   }
 });
@@ -478,9 +405,6 @@ registerHandler("git_changes_close", function () {
   closeDock();
 });
 
-/** Route a key to the focused widget. `key(...)` is smart dispatch — the host
- * picks the right action from the focused widget's kind, so Up/Down/Left/Right
- * and Enter all come through here. */
 function sendKey(name: string): void {
   if (!dock) return;
   editor.widgetCommand(PANEL_ID, { kind: "key", key: name });
@@ -513,10 +437,6 @@ registerHandler("git_changes_home", function () {
 registerHandler("git_changes_end", function () {
   sendKey("End");
 });
-
-// ============================================================================
-// Mode + registration
-// ============================================================================
 
 const modeBindings: [string, string][] = [
   ["Up", "git_changes_up"],
