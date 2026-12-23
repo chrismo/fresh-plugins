@@ -1,0 +1,15 @@
+{
+  "$schema": "https://fresh-editor.dev/schemas/package.schema.json",
+  "name": "follow-file",
+  "version": "0.1.0",
+  "description": "Open the text file named under the cursor, and go back",
+  "type": "plugin",
+  "author": "chrismo",
+  "license": "MIT",
+  "repository": "https://github.com/chrismo/fresh-plugins",
+  "keywords": ["follow", "link", "navigate", "wiki", "notes", "markdown"],
+  "fresh": {
+    "min_version": "0.5.2",
+    "entry": "follow-file.ts"
+  }
+}

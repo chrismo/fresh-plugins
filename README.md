@@ -7,10 +7,11 @@ install time by a URL fragment.
 
 ## Plugins
 
-| Name                          | Does                                          |
-|-------------------------------|-----------------------------------------------|
-| [rewrap](rewrap/)             | Hard-wrap the paragraph under the cursor      |
-| [git-changes](git-changes/)   | Dock listing the files git reports as changed |
+| Name                        | Does                                          |
+|-----------------------------|-----------------------------------------------|
+| [follow-file](follow-file/) | Open the text file named under the cursor     |
+| [git-changes](git-changes/) | Dock listing the files git reports as changed |
+| [rewrap](rewrap/)           | Hard-wrap the paragraph under the cursor      |
 
 ## Installing
 
